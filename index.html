@@ -47,14 +47,53 @@ function renderPublic(){
  $("publicStatus").className="muted";$("publicStatus").textContent=questions.length?`${questions.length} pertanyaan · Jawaban tersimpan setelah dikirim.`:"Admin belum menambahkan pertanyaan.";
  formEl.classList.toggle("hidden",!questions.length);
 }
-$("publicForm").addEventListener("submit",async e=>{
- e.preventDefault();const btn=e.submitter;btn.disabled=true;btn.textContent="Mengirim…";
- try{const fd=new FormData(e.target);const {data:s,error:se}=await db.from("submissions").insert({form_id:form.id}).select().single();if(se)throw se;
- const rows=questions.map(q=>({submission_id:s.id,question_id:q.id,answer_text:String(fd.get("q_"+q.id)||"")}));
- const {error:ae}=await db.from("answers").insert(rows);if(ae)throw ae;
- e.target.reset();status($("publicStatus"),"Jawaban berhasil dikirim. Terima kasih!","ok");e.target.classList.add("hidden");
- }catch(err){status($("publicStatus"),"Gagal mengirim: "+err.message,"error");btn.disabled=false;btn.textContent="Kirim jawaban"}
+
+$("publicForm").addEventListener("submit", async e => {
+  e.preventDefault();
+
+  const btn = e.submitter;
+  btn.disabled = true;
+  btn.textContent = "Mengirim…";
+
+  try {
+    const fd = new FormData(e.target);
+
+    const rows = questions.map(q => ({
+      question_id: q.id,
+      answer_text: String(fd.get("q_" + q.id) || "")
+    }));
+
+    const { error } = await db.rpc("submit_valhalla_response", {
+      p_form_id: form.id,
+      p_answers: rows
+    });
+
+    if (error) throw error;
+
+    e.target.reset();
+
+    status(
+      $("publicStatus"),
+      "Jawaban berhasil dikirim. Terima kasih!",
+      "ok"
+    );
+
+    e.target.classList.add("hidden");
+
+  } catch (err) {
+    console.error("SUBMIT ERROR:", err);
+
+    status(
+      $("publicStatus"),
+      "Gagal mengirim: " + err.message,
+      "error"
+    );
+
+    btn.disabled = false;
+    btn.textContent = "Kirim jawaban";
+  }
 });
+
 function showAdminLogin(){ $("publicView").classList.add("hidden");$("adminLogin").classList.remove("hidden"); }
 $("loginBtn").onclick=async()=>{status($("loginStatus"),"Memeriksa akun…");const {data,error}=await db.auth.signInWithPassword({email:$("email").value,password:$("password").value});if(error){status($("loginStatus"),error.message,"error");return}await initAdmin(data.user)};
 async function initAdmin(user){adminMode();$("adminEmail").textContent=user.email;await loadAdminForm();await loadResponses()}
